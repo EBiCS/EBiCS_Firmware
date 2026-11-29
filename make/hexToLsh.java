@@ -39,6 +39,12 @@ public class hexToLsh {
       String folderName = "output";
       Path path = Paths.get(folderName);
       Files.createDirectory(path);
+
+      from = new File("build/EBiCS_Firmware.hex");
+      to = new File("output/EBiCS_Firmware.hex");
+      Files.copy(from.toPath(), to.toPath());
+
+
       String lshFile = "output/EBiCS_Firmware";
       FileWriter myWriter = new FileWriter(lshFile + ".lsh");
 
