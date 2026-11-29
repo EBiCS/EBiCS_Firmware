@@ -40,8 +40,8 @@ public class hexToLsh {
       Path path = Paths.get(folderName);
       Files.createDirectory(path);
 
-      from = new File("build/EBiCS_Firmware.hex");
-      to = new File("output/EBiCS_Firmware.hex");
+      File from = new File("build/EBiCS_Firmware.hex");
+      File to = new File("output/EBiCS_Firmware.hex");
       Files.copy(from.toPath(), to.toPath());
 
 
