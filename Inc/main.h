@@ -45,7 +45,7 @@
 
 /* USER CODE BEGIN Includes */
 #include <arm_math.h>
-
+#include "config.h"
 
 /* USER CODE END Includes */
 
@@ -89,6 +89,7 @@
 
 
 //#define NCTE
+#define LIMITSOURCE INTERNAL //define, which speed source is used for the speedlimits
 #define LEGALFLAG
 #define BATTERYVOLTAGE_MAX 53000
 #define R_TEMP_PULLUP 0

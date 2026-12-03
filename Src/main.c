@@ -156,7 +156,7 @@ uint8_t ui8_UART_Counter=0;
 int8_t i8_recent_rotor_direction=1;
 int16_t i16_hall_order=1;
 uint16_t ui16_erps=0;
-
+uint16_t ui16_int_speedx100=0;
 uint32_t uint32_torque_cumulated=0;
 uint32_t uint32_PAS_cumulated=32000;
 uint16_t uint16_mapped_throttle=0;
@@ -691,12 +691,14 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 		  }
 	  }
 #endif
+
 	  if(ui8_SPEED_control_flag){
 #if (SPEEDSOURCE == INTERNAL)
 		uint32_SPEEDx100_cumulated -=uint32_SPEEDx100_cumulated>>SPEEDFILTER;
 		uint32_SPEEDx100_cumulated +=internal_tics_to_speedx100(uint32_tics_filtered>>3);
 #endif
 		ui16_erps=500000/((uint32_tics_filtered>>3)*6);
+		ui16_int_speedx100 = internal_tics_to_speedx100(uint32_tics_filtered>>3);
 		ui8_SPEED_control_flag=0;
 	  }
 
@@ -895,7 +897,19 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 				} //end else for normal riding
 				  //ramp down setpoint at speed limit
 #ifdef LEGALFLAG
+
+
 			if(!brake_flag){ //only ramp down if no regen active
+#if LIMITSOURCE == INTERNAL //take speed signal from motor commutation
+				if(uint32_PAS_counter<PAS_TIMEOUT){
+					int32_temp_current_target=map(ui16_int_speedx100, MP.speedLimit*100,(MP.speedLimit+2)*100,int32_temp_current_target,0);
+					}
+				else{ //limit to 6km/h if pedals are not turning
+					int32_temp_current_target=map(ui16_int_speedx100, 500,700,int32_temp_current_target,0);
+					}
+				}
+#else //limitsource, take speed signal from wheel
+
 				if(uint32_PAS_counter<PAS_TIMEOUT){
 					int32_temp_current_target=map(uint32_SPEEDx100_cumulated>>SPEEDFILTER, MP.speedLimit*100,(MP.speedLimit+2)*100,int32_temp_current_target,0);
 					}
@@ -903,7 +917,8 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 					int32_temp_current_target=map(uint32_SPEEDx100_cumulated>>SPEEDFILTER, 500,700,int32_temp_current_target,0);
 					}
 				}
-//			else int32_temp_current_target=int32_temp_current_target;
+#endif //limitsource
+
 #else //legalflag
 				MS.i_q_setpoint=int32_temp_current_target;
 #endif //legalflag

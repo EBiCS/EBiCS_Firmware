@@ -85,7 +85,7 @@
 #define WHEEL_CIRCUMFERENCE 2200
 #define GEAR_RATIO 80 //11 for BionX IGH3
 #define SPEEDLIMIT 25
-#define PULSES_PER_REVOLUTION 3
+#define PULSES_PER_REVOLUTION 6
 #define SPEEDSOURCE EXTERNAL
 #define SPEEDFILTER 1
 #define SPDSHFT 0
@@ -101,12 +101,12 @@
 //---------------------------------------------------------------------
 //torquesensor settings
 #define TS_COEF 1200
-#define TS_MODE
+//#define TS_MODE
 #define TQONAD1
 
 //---------------------------------------------------------------------
 //Display settings
-#define DISPLAY_TYPE DISPLAY_TYPE_DEBUG
+#define DISPLAY_TYPE DISPLAY_TYPE_KINGMETER_901U
 
 //---------------------------------------------------------------------
 //Regen settings
