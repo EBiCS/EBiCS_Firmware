@@ -46,7 +46,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define KM_WHEELSIZE_10          798
 #define KM_WHEELSIZE_12          958
 #define KM_WHEELSIZE_14         1117
-
 #define KM_WHEELSIZE_16         1277
 #define KM_WHEELSIZE_18         1436
 #define KM_WHEELSIZE_20         1596
@@ -55,7 +54,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define KM_WHEELSIZE_26         2075
 #define KM_WHEELSIZE_700        2154
 #define KM_WHEELSIZE_28         2234
-
 #define KM_WHEELSIZE_29         2294
 
 

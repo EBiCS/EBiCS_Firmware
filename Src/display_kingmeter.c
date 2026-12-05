@@ -37,10 +37,22 @@ uint8_t FirstRunFlag = 0;
 extern UART_HandleTypeDef huart1;
 
 
-#if (DISPLAY_TYPE == DISPLAY_TYPE_KINGMETER_618U)
- const uint16_t KM_WHEELSIZE[8] = { KM_WHEELSIZE_16, KM_WHEELSIZE_18, KM_WHEELSIZE_20,  KM_WHEELSIZE_22,
-                                    KM_WHEELSIZE_24, KM_WHEELSIZE_26, KM_WHEELSIZE_700, KM_WHEELSIZE_28 };
-#endif
+
+ const uint16_t KM_WHEELSIZE[16] = {
+//		 KM_WHEELSIZE_8,
+//		 KM_WHEELSIZE_10,
+//		 KM_WHEELSIZE_12,
+//		 KM_WHEELSIZE_14,
+		 KM_WHEELSIZE_16,
+		 KM_WHEELSIZE_18,
+		 KM_WHEELSIZE_20,
+		 KM_WHEELSIZE_22,
+         KM_WHEELSIZE_24,
+		 KM_WHEELSIZE_26,
+		 KM_WHEELSIZE_700,
+		 KM_WHEELSIZE_28,
+		 KM_WHEELSIZE_29 };
+
 
 
 
@@ -466,9 +478,9 @@ static void KM_901U_Service(KINGMETER_t* KM_ctx)
     			                KM_ctx->Settings.SYS_SSP_SlowStart   =  KM_Message[8];              // 1..9
     			                KM_ctx->Settings.SPS_SpdMagnets      =  KM_Message[9];             // 1..4
     			                KM_ctx->Settings.VOL_1_UnderVolt_x10 = (((uint16_t) KM_Message[11])<<8) | KM_Message[11];
-    			                KM_ctx->Settings.WheelSize_mm        = (((uint16_t) KM_Message[12])<<8) | KM_Message[13];
-    			    	        KM_ctx->Rx.SPEEDMAX_Limit          		= KM_Message[11];
-    			    	        KM_ctx->Rx.CUR_Limit_mA                 = (KM_Message[8]&0x3F)*500;
+    			                KM_ctx->Settings.WheelSize_mm        = KM_WHEELSIZE[KM_Message[11] & 0x07];
+    			    	        KM_ctx->Rx.SPEEDMAX_Limit          	 = (KM_Message[11]>>3)-2;
+    			    	        KM_ctx->Rx.CUR_Limit_mA              = (KM_Message[8]&0x3F)*500;
 
     			    	        kingmeter_update();
 //    			    	        if(KM_ctx->Settings.ExecAutodetect&&!FirstRunFlag){
