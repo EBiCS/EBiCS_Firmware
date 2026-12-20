@@ -10,6 +10,7 @@ C_SRCS += \
 ../Src/display_kingmeter.c \
 ../Src/display_kunteng.c \
 ../Src/eeprom.c \
+../Src/hubsensor.c \
 ../Src/main.c \
 ../Src/print.c \
 ../Src/stm32f1xx_hal_msp.c \
@@ -22,6 +23,7 @@ OBJS += \
 ./Src/display_ebics.o \
 ./Src/display_kingmeter.o \
 ./Src/display_kunteng.o \
+./Src/hubsensor.o \
 ./Src/eeprom.o \
 ./Src/main.o \
 ./Src/print.o \
@@ -35,6 +37,7 @@ C_DEPS += \
 ./Src/display_ebics.d \
 ./Src/display_kingmeter.d \
 ./Src/display_kunteng.d \
+./Src/hubsensor.d \
 ./Src/eeprom.d \
 ./Src/main.d \
 ./Src/print.d \

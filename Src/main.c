@@ -89,11 +89,13 @@ TIM_HandleTypeDef htim3;
 UART_HandleTypeDef huart1;
 DMA_HandleTypeDef hdma_usart1_tx;
 DMA_HandleTypeDef hdma_usart1_rx;
+DMA_HandleTypeDef hdma_usart3_rx;
+UART_HandleTypeDef huart3;
 
 /* USER CODE BEGIN PV */
 /* Private variables ---------------------------------------------------------*/
 
-
+Hubsensor_t hubdata;
 uint32_t ui32_tim1_counter=0;
 uint32_t ui32_tim3_counter=0;
 uint8_t ui8_hall_state=0;
@@ -120,6 +122,7 @@ uint16_t y=0;
 uint8_t brake_flag=0;
 volatile uint8_t ui8_overflow_flag=0;
 uint8_t ui8_slowloop_counter=0;
+uint8_t pedalposition_old=0;
 volatile uint8_t ui8_adc_inj_flag=0;
 volatile uint8_t ui8_adc_regular_flag=0;
 uint8_t ui8_speedcase=0;
@@ -260,6 +263,7 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_DMA_Init(void);
 static void MX_USART1_UART_Init(void);
+static void MX_USART3_UART_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_ADC2_Init(void);
@@ -333,7 +337,7 @@ int main(void)
   MX_GPIO_Init();
   MX_DMA_Init();
   MX_USART1_UART_Init();
-
+  MX_USART3_UART_Init();
   //initialize MS struct.
   MS.hall_angle_detect_flag=1;
   MS.Speed=128000;
@@ -414,6 +418,7 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
   MX_TIM2_Init();
   MX_TIM3_Init();
 
+  Hubsensor_Init (&hubdata);
  // Start Timer 1
     if(HAL_TIM_Base_Start_IT(&htim1) != HAL_OK)
       {
@@ -632,6 +637,12 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 	  ui8_UART_flag=0;
 	  }
 
+	  if(ui8_UART_flag==3){
+
+		  Hubsensor_Service(&hubdata);
+		  ui8_UART_flag=0;
+	  }
+
 
 	  //process regualr ADC
 	  if(ui8_adc_regular_flag){
@@ -763,63 +774,65 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 				// last priority normal ride conditiones
 				else {
 					HAL_GPIO_WritePin(BRAKE_LIGHT_GPIO_Port, BRAKE_LIGHT_Pin, GPIO_PIN_RESET);
-
-		#ifdef TS_MODE //torque-sensor mode
-					//calculate current target form torque, cadence and assist level
-					int32_temp_current_target = (TS_COEF*(int16_t)(MS.assist_level)* (uint32_torque_cumulated>>3)/uint32_PAS)>>8; //>>5 aus Mittelung Ã¼ber eine Kurbelumdrehung, >>8 aus KM5S-Protokoll Assistlevel 0..255
-
-					//limit currest target to max value
-					if(int32_temp_current_target>PH_CURRENT_MAX) int32_temp_current_target = PH_CURRENT_MAX;
-					//set target to zero, if pedals are not turning
-					if(uint32_PAS_counter > PAS_TIMEOUT){
-						int32_temp_current_target = 0;
-						if(uint32_torque_cumulated>0)uint32_torque_cumulated--; //ramp down cumulated torque value
+#if (RIDEMODE == RIDEMODE_KCLAMBER_KASSETTE_SENSOR)
+					int32_temp_current_target = (((TS_COEF*hubdata.HS_Torque*MS.assist_level)>>8)*(16+(uint32_SPEEDx100_cumulated>>(4*SPEEDFILTER))))>>6;
+					if(int32_temp_current_target>PH_CURRENT_MAX)int32_temp_current_target=PH_CURRENT_MAX;
+					if(hubdata.HS_Pedalposition!=pedalposition_old){
+						pedalposition_old=hubdata.HS_Pedalposition;
+						uint32_PAS_counter=0;
 					}
+					if(uint32_PAS_counter>PAS_TIMEOUT)int32_temp_current_target=0;
+#endif //end RIDEMODE_KCLAMBER_KASSETTE_SENSOR
+
+#if (RIDEMODE == RIDEMODE_PAS)
 
 
+#if (DISPLAY_TYPE == DISPLAY_TYPE_KINGMETER_901U)
+				uint16_mapped_PAS = map(uint32_PAS, RAMP_END, PAS_TIMEOUT, ((PH_CURRENT_MAX*(int32_t)(MS.assist_level)))>>8, 0); // level in range 0...255
+				if(uint32_PAS_counter>PAS_TIMEOUT)int32_temp_current_target=0;
+				else int32_temp_current_target = uint16_mapped_PAS;
+#endif
 
-		#else		// torque-simulation mode with throttle override
+#if (DISPLAY_TYPE == DISPLAY_TYPE_KINGMETER_618U)
+				uint16_mapped_PAS = map(uint32_PAS, RAMP_END, PAS_TIMEOUT, ((PH_CURRENT_MAX*(int32_t)(MS.assist_level)))/5, 0); // level in range 0...255
+				if(uint32_PAS_counter>PAS_TIMEOUT)int32_temp_current_target=0;
+				else int32_temp_current_target = uint16_mapped_PAS;
+#endif
+#if (DISPLAY_TYPE == DISPLAY_TYPE_DEBUG)
+				uint16_mapped_PAS = map(uint32_PAS, RAMP_END, PAS_TIMEOUT, PH_CURRENT_MAX, 0); // Full amps in debug mode
+				if(uint32_PAS_counter>PAS_TIMEOUT)int32_temp_current_target=0;
+				else int32_temp_current_target = uint16_mapped_PAS;
+#endif
 
-		#if (DISPLAY_TYPE == DISPLAY_TYPE_BAFANG)
-			  uint16_mapped_PAS = map(uint32_PAS, RAMP_END, PAS_TIMEOUT, (PH_CURRENT_MAX*(int32_t)(assist_factor[MS.assist_level]))>>8, 0); // level in range 0...5
-		#endif
-
-		#if (DISPLAY_TYPE == DISPLAY_TYPE_KUNTENG)
-			  uint16_mapped_PAS = map(uint32_PAS, RAMP_END, PAS_TIMEOUT, (PH_CURRENT_MAX*(int32_t)(MS.assist_level))/5, 0); // level in range 0...5
-		#endif
-
-		#if (DISPLAY_TYPE == DISPLAY_TYPE_KINGMETER_618U)
-			  uint16_mapped_PAS = map(uint32_PAS, RAMP_END, PAS_TIMEOUT, (PH_CURRENT_MAX*(int32_t)(MS.assist_level-1))>>2, 0); // level in range 1...5
-		#endif
-
-		#if (DISPLAY_TYPE == DISPLAY_TYPE_KINGMETER_901U)
-			  uint16_mapped_PAS = map(uint32_PAS, RAMP_END, PAS_TIMEOUT, ((PH_CURRENT_MAX*(int32_t)(MS.assist_level)))>>8, 0); // level in range 0...255
-		#endif
-
-		#if (DISPLAY_TYPE == DISPLAY_TYPE_DEBUG)
-			 uint16_mapped_PAS = map(uint32_PAS, RAMP_END, PAS_TIMEOUT, PH_CURRENT_MAX, 0); // Full amps in debug mode
-		#endif
-
-
-
-		#ifdef DIRDET
-			  if (uint32_PAS_counter< PAS_TIMEOUT){
-				  if ((uint32_PAS_fraction < FRAC_LOW ||uint32_PAS_fraction > FRAC_HIGH)){
-					  uint16_mapped_PAS= 0;//pedals are turning backwards, stop motor
-				  }
-			  }
-			  else uint32_PAS_HIGH_accumulated=uint32_PAS_cumulated;
+#ifdef DIRDET
+				if (uint32_PAS_counter< PAS_TIMEOUT){
+					if ((uint32_PAS_fraction < FRAC_LOW ||uint32_PAS_fraction > FRAC_HIGH)){
+						uint16_mapped_PAS= 0;//pedals are turning backwards, stop motor
+					}
+				}
+				else uint32_PAS_HIGH_accumulated=uint32_PAS_cumulated;
 		#endif //end direction detection
 
 
-		#endif //end if else TQ sensor mode
+		#endif //end RIDEMODE_PAS
 
 #ifdef INDIVIDUAL_MODES
 
 			  uint16_mapped_PAS = (uint16_mapped_PAS * ui8_speedfactor)>>8;
 
 #endif
-
+#if (RIDEMODE == RIDEMODE_BB_TORQUESENSOR)
+				//calculate current target form torque, cadence and assist level
+				int32_temp_current_target = (TS_COEF*(int32_t)(MS.assist_level)* (uint32_torque_cumulated>>5)/uint32_PAS)>>8; //>>5 aus Mittelung über eine Kurbelumdrehung, >>8 aus KM5S-Protokoll Assistlevel 0..255
+				temp5=int32_temp_current_target;
+				//limit current target to max value
+				if(int32_temp_current_target>PH_CURRENT_MAX) int32_temp_current_target = PH_CURRENT_MAX;
+				//set target to zero, if pedals are not turning
+				if(uint32_PAS_counter > PAS_TIMEOUT){
+					int32_temp_current_target = 0;
+					if(uint32_torque_cumulated>0)uint32_torque_cumulated--; //ramp down cumulated torque value
+				}
+#endif // end RIDEMODE_BB_TORQUESENSOR
 #ifdef THROTTLE_OVERRIDE
 
 
@@ -836,16 +849,7 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 
 			  uint16_mapped_throttle = map(adcData[1], THROTTLE_OFFSET, THROTTLE_MAX, 0,PH_CURRENT_MAX); //throttle override, no torque override in this version actually
 
-#ifndef TS_MODE //normal PAS Mode
 
-			    if (uint32_PAS_counter < PAS_TIMEOUT) int32_temp_current_target = uint16_mapped_PAS;		//set current target in torque-simulation-mode, if pedals are turning
-				  else  {
-					  int32_temp_current_target= 0;//pedals are not turning, stop motor
-					  uint32_PAS_cumulated=32000;
-					  uint32_PAS=32000;
-				  }
-
-#endif		// end #ifndef TS_MODE
 			    //check for throttle override
 				if(uint16_mapped_throttle>int32_temp_current_target){
 
@@ -1533,6 +1537,33 @@ static void MX_USART1_UART_Init(void)
   __HAL_UART_ENABLE_IT(&huart1, UART_IT_IDLE);
 
 }
+static void MX_USART3_UART_Init(void)
+{
+
+  /* USER CODE BEGIN USART3_Init 0 */
+
+  /* USER CODE END USART3_Init 0 */
+
+  /* USER CODE BEGIN USART3_Init 1 */
+
+  /* USER CODE END USART3_Init 1 */
+  huart3.Instance = USART3;
+  huart3.Init.BaudRate = 9600;
+  huart3.Init.WordLength = UART_WORDLENGTH_8B;
+  huart3.Init.StopBits = UART_STOPBITS_1;
+  huart3.Init.Parity = UART_PARITY_NONE;
+  huart3.Init.Mode = UART_MODE_TX_RX;
+  huart3.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart3.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_HalfDuplex_Init(&huart3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART3_Init 2 */
+
+  /* USER CODE END USART3_Init 2 */
+
+}
 
 /** 
   * Enable DMA controller clock
@@ -1554,6 +1585,9 @@ static void MX_DMA_Init(void)
   /* DMA1_Channel5_IRQn interrupt configuration */
   HAL_NVIC_SetPriority(DMA1_Channel5_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(DMA1_Channel5_IRQn);
+  /* DMA1_Channel3_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA1_Channel3_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA1_Channel3_IRQn);
 
 }
 
@@ -1963,7 +1997,7 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *UartHandle)
 {
-	//ui8_UART_flag=1;
+	if(UartHandle == &huart3) ui8_UART_flag=3;
 
 }
 

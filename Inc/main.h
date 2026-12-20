@@ -46,6 +46,7 @@
 /* USER CODE BEGIN Includes */
 #include <arm_math.h>
 #include "config.h"
+#include "hubsensor.h"
 
 /* USER CODE END Includes */
 
@@ -99,6 +100,10 @@
 #define FILTER_DELAY 59652323<<4	 //1073741824L	// for angle correction of i_alfa + i_beta
 enum state {Stop, SixStep, Regen, Running, BatteryCurrentLimit, Interpolation, PLL, IdleRun, Sensorless, OpenLoop};
 enum com_mode {Hallsensor, Sensorless_openloop, Sensorless_startkick, Hallsensor_Sensorless};
+#define RIDEMODE_PAS (1<<0)
+#define RIDEMODE_BB_TORQUESENSOR (1<<1)
+#define RIDEMODE_KCLAMBER_KASSETTE_SENSOR (1<<2)
+#define RIDEMODE RIDEMODE_KCLAMBER_KASSETTE_SENSOR
 
 /* ########################## Assert Selection ############################## */
 /**

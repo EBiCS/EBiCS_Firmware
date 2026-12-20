@@ -1,0 +1,1 @@
+Start_Compiling_neu.bat C:\VESC_BLDC\VESC_BLDC\tools\gcc-arm-none-eabi-7-2018-q2-update C:\Program Files (x86)\STMicroelectronics
