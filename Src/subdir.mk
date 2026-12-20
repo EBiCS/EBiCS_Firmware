@@ -8,6 +8,7 @@ Src/FOC.c \
 Src/display_bafang.c \
 Src/display_kingmeter.c \
 Src/display_kunteng.c \
+Src/hubsensor.c \
 Src/eeprom.c \
 Src/main.c \
 Src/print.c \
@@ -20,6 +21,7 @@ build/FOC.o \
 build/display_bafang.o \
 build/display_kingmeter.o \
 build/display_kunteng.o \
+build/hubsensor.o \
 build/eeprom.o \
 build/main.o \
 build/print.o \
@@ -32,6 +34,7 @@ build/FOC.d \
 build/display_bafang.d \
 build/display_kingmeter.d \
 build/display_kunteng.d \
+build/hubsensor.d \
 build/eeprom.d \
 build/main.d \
 build/print.d \
