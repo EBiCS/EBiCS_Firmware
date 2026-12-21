@@ -1035,8 +1035,8 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 
 
 		  sprintf_(buffer, "%d, %d, %d, %d, %d, %d, %d, %u, %d\r\n",
-				  adcData[1],
-				  adcData[6],
+				  hubdata.HS_Pedalposition,
+				  hubdata.HS_Wheeltime,
 				  MS.i_q_setpoint,
 				  uint32_PAS,
 				  MS.Battery_Current,
@@ -1555,7 +1555,7 @@ static void MX_USART3_UART_Init(void)
   huart3.Init.Mode = UART_MODE_TX_RX;
   huart3.Init.HwFlowCtl = UART_HWCONTROL_NONE;
   huart3.Init.OverSampling = UART_OVERSAMPLING_16;
-  if (HAL_HalfDuplex_Init(&huart3) != HAL_OK)
+  if (HAL_UART_Init(&huart3) != HAL_OK)
   {
     Error_Handler();
   }
