@@ -26,7 +26,7 @@ uint16_t torque_recent;
 
 
 //#ifdef BYTES8
-static uint8_t UART3_RxBuff[32];
+static uint8_t UART3_RxBuff[16];
 void Hubsensor_Init (Hubsensor_t* HS_data){
     if (HAL_UART_Receive_DMA(&huart3, (uint8_t *)UART3_RxBuff,16) != HAL_OK)
      {
@@ -55,7 +55,7 @@ void Hubsensor_Service (Hubsensor_t* HS_data){
 		//printf_("%d\n",DMA1_Channel6->CNDTR);
 		//printf_("%d , %d,\n ",checksum,HubMessage[7] );
 		if (checksum==HubMessage[7]){
-			HS_data->HS_UARTFail = 0;
+			//HS_data->HS_UARTFail = 0;
 			HS_data->HS_Temperature = HubMessage[1]-30; //Byte 2: 0~210 represents -30 C~180 C, for example: 30 0 C
 			HS_data->HS_Pedalposition = HubMessage[3]&127;
 			HS_data->HS_Pedals_turning = HubMessage[3]>>7;
@@ -84,7 +84,7 @@ void Hubsensor_Service (Hubsensor_t* HS_data){
 		}
 		else {
 			//printf_("F\n");
-			HS_data->HS_UARTFail = 1;
+			HS_data->HS_UARTFail++;
 
 
 		}
@@ -100,7 +100,7 @@ void Hubsensor_Service (Hubsensor_t* HS_data){
 		//printf_("%d\n",DMA1_Channel6->CNDTR);
 		//printf_("%d , %d,\n ",checksum,HubMessage[7] );
 		if (checksum==HubMessage[6]){
-			HS_data->HS_UARTFail = 0;
+			//HS_data->HS_UARTFail = 0;
 			HS_data->HS_Pedalposition = HubMessage[3]&127;
 			HS_data->HS_Pedals_turning = HubMessage[3]>>7;
 			//filter torque value
@@ -131,7 +131,7 @@ void Hubsensor_Service (Hubsensor_t* HS_data){
 		}
 		else {
 			//printf_("F\n");
-			HS_data->HS_UARTFail = 2;
+			HS_data->HS_UARTFail++;
 	//	       CLEAR_BIT(DMA1_Channel6->CCR, DMA_CCR_EN);
 	//		   DMA1_Channel6->CNDTR=14;
 	//		   SET_BIT(DMA1_Channel6->CCR, DMA_CCR_EN);

@@ -639,7 +639,7 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 
 	  if(ui8_UART_flag==3){
 
-		  Hubsensor_Service(&hubdata);
+		//  Hubsensor_Service(&hubdata);
 		  ui8_UART_flag=0;
 	  }
 
@@ -1037,12 +1037,12 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 		  sprintf_(buffer, "%d, %d, %d, %d, %d, %d, %d, %u, %d\r\n",
 				  hubdata.HS_Pedalposition,
 				  hubdata.HS_Wheeltime,
-				  MS.i_q_setpoint,
-				  uint32_PAS,
+				  hubdata.HS_Torque,
+				  hubdata.HS_UARTFail,
+				  ui16_int_speedx100,
 				  MS.Battery_Current,
-				  int32_temp_current_target ,
-				  MS.i_q,
-				  uint32_SPEEDx100_cumulated>>SPEEDFILTER,
+				  int32_temp_current_target,
+				  iabs(MS.i_q),
 				  MS.system_state);
 		  // sprintf_(buffer, "%d, %d, %d, %d, %d, %d, %d\r\n",(uint16_t)adcData[0],(uint16_t)adcData[1],(uint16_t)adcData[2],(uint16_t)adcData[3],(uint16_t)(adcData[4]),(uint16_t)(adcData[5]),(uint16_t)(adcData[6])) ;
 		  // sprintf_(buffer, "%d, %d, %d, %d, %d, %d\r\n",tic_array[0],tic_array[1],tic_array[2],tic_array[3],tic_array[4],tic_array[5]) ;
@@ -1997,7 +1997,7 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *UartHandle)
 {
-	if(UartHandle == &huart3) ui8_UART_flag=3;
+	if(UartHandle == &huart3) Hubsensor_Service(&hubdata);//ui8_UART_flag=3;
 
 }
 
