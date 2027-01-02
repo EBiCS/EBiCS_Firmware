@@ -23,7 +23,7 @@ jobs:
           import os, re
           want = dict(l.split('=', 1) for l in os.environ['BODY'].split() if '=' in l)
           lines = open('Inc/config.h', encoding='latin-1').read().split('\n')
-          types = re.findall(r'#define\s+(DISPLAY_TYPE_\w+)', '\n'.join(lines))
+          types = re.findall(r'#define\s+((?:DISPLAY_TYPE|RIDEMODE)_\w+)', '\n'.join(lines))
           rx = re.compile(r'^\s*(//)?\s*#define\s+(\w+)(?:[ \t]+(.*?))?(\s*//.*)?\s*$')
           on = False
           for i, line in enumerate(lines):
@@ -34,7 +34,7 @@ jobs:
               if off and val: continue
               new = want.pop(name)
               if val:
-                  ok = re.fullmatch(r'-?\d{1,10}(LL)?(<<\d{1,2})?|INTERNAL|EXTERNAL', new) or new in types
+                  ok = re.fullmatch(r'-?\d{1,10}(LL|L)?(<<\d{1,2})?|INTERNAL|EXTERNAL', new) or new in types
                   assert ok, 'Ungueltiger Wert: ' + name
                   lines[i] = f'#define {name} {new}{note}'
               else:
