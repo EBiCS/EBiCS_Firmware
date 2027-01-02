@@ -142,31 +142,51 @@ function setFw(text,name){
 }
 $('fwfile').onchange=guard(async e=>{fw=null;$('flash').disabled=true;const f=e.target.files[0];setFw(await f.text(),f.name.toLowerCase())});
 
+// Nach Leitungsstörungen (z. B. beim Einschalten) liefert Web Serial einen Fehler: dann neuen Reader holen
+async function openSerial(baud,onData){
+  const port=await navigator.serial.requestPort();
+  await port.open({baudRate:baud});
+  try{await port.setSignals({dataTerminalReady:true,requestToSend:true})}catch{} // wie pyserial
+  let closing=false,reader;
+  const pump=(async()=>{
+    while(!closing&&port.readable){
+      reader=port.readable.getReader();
+      try{for(;;){const {value,done}=await reader.read();if(done)break;onData(value)}}
+      catch(e){log(`Empfangsstörung (${e.name}), lese weiter.`)}
+      finally{reader.releaseLock()}
+    }
+  })();
+  const writer=port.writable.getWriter();
+  return {write:d=>writer.write(d),async close(){closing=true;await reader?.cancel().catch(()=>{});await pump;writer.releaseLock();await port.close()}};
+}
+
 // "MPC"+8 Byte, 20×0x44, erster Block 2×, Rest am Stück, 20×0x55, "OK"
 $('flash').onclick=guard(async()=>{
   const wait=Number($('wait').value)*1000, frames=fw;
   if(!(wait>=1000))throw new Error('Erase-Pause muss mindestens 1 Sekunde sein');
-  const port=await navigator.serial.requestPort();
-  await port.open({baudRate:38400});
-  const reader=port.readable.getReader(), writer=port.writable.getWriter();
-  let rx='',stopped=false;
-  const pump=(async()=>{try{for(;;){const {value,done}=await reader.read();if(done)break;rx=(rx+String.fromCharCode(...value)).slice(-200)}}catch{}})();
+  let rx='',stopped=false,waiting=true;
+  const port=await openSerial(38400,v=>{
+    rx=(rx+String.fromCharCode(...v)).slice(-200);
+    if(waiting)log('Empfangen: '+Array.from(v,b=>b.toString(16).padStart(2,'0')).join(' '));
+  });
   $('flash').disabled=true;$('stop').disabled=false;$('stop').onclick=()=>stopped=true;$('bar').value=0;
   const check=()=>{
     if(stopped)throw new Error('Abgebrochen');
     if(rx.includes('ER'))throw new Error('Controller meldet ER (Prüfsummen- oder Adressfehler)');
     if(rx.includes('ET'))throw new Error('Controller meldet ET (Fehler beim Start-Marker)');
   };
-  const send=async d=>{check();await writer.write(d)};
+  const send=async d=>{check();await port.write(d)};
   try{
     log('Jetzt den Akku anschließen.');
     let t=Date.now();
-    while(!/MPC[\s\S]{8}/.test(rx)){
+    let seen=0; // wie das Python-Tool: nach "MPC" bis zu 8 Byte Kennung abwarten
+    while(!/MPC[\s\S]{8}/.test(rx)&&!(seen&&Date.now()-seen>200)){
       if(stopped)throw new Error('Abgebrochen');
-      if(Date.now()-t>120000)throw new Error('Startmeldung „MPC“ nicht empfangen');
+      if(!seen&&rx.includes('MPC'))seen=Date.now();
+      if(!seen&&Date.now()-t>120000)throw new Error('Startmeldung „MPC“ nicht empfangen');
       await sleep(2);
     }
-    rx='';
+    waiting=false;rx='';
     await send(new Uint8Array(20).fill(0x44));await sleep(150);
     log('Erster Block, Controller löscht den Flash ...');
     for(let n=0;n<2;n++){await send(frames[0]);await sleep(wait)}
@@ -177,29 +197,27 @@ $('flash').onclick=guard(async()=>{
     while(!rx.includes('OK')){check();if(Date.now()-t>5000)throw new Error('Kein „OK“ vom Controller');await sleep(10)}
     log('Firmware geflasht. Akku trennen und die Brücke wieder entfernen.');
   }finally{
-    await reader.cancel();await pump;reader.releaseLock();writer.releaseLock();await port.close();
+    await port.close();
     $('flash').disabled=false;$('stop').disabled=true;
   }
 });
 // 901U-Rahmen: 3A, Quelle, Kommando, Länge, Daten, Prüfsumme (low, high), CR LF
 const AD=new Uint8Array([0x3a,0x1a,0x54,1,0x5a,0xc9,0,13,10]);
 $('ad').onclick=guard(async()=>{
-  const port=await navigator.serial.requestPort();
-  await port.open({baudRate:Number($('adbaud').value)});
-  const reader=port.readable.getReader(), writer=port.writable.getWriter(), dec=new TextDecoder();
+  const dec=new TextDecoder();
   let rx='';
-  const pump=(async()=>{try{for(;;){const {value,done}=await reader.read();if(done)break;rx=(rx+dec.decode(value,{stream:true})).slice(-4000);$('adout').textContent=rx.slice(-900)}}catch{}})();
+  const port=await openSerial(Number($('adbaud').value),v=>{rx=(rx+dec.decode(v,{stream:true})).slice(-4000);$('adout').textContent=rx.slice(-900)});
   $('ad').disabled=$('flash').disabled=true;
   try{
     log('Jetzt den Controller neu starten.');
     for(let n=0;!rx.includes('angle:');n++){
       if(n>=60)throw new Error('Keine Reaktion. Firmware, Protokoll, Gas und Verkabelung prüfen.');
-      await writer.write(AD);await sleep(1000);
+      await port.write(AD);await sleep(1000);
     }
     log('Autodetect läuft ...');await sleep(10000);
     log('Autodetect beendet. Prüfe die Ausgabe und ob das Rad richtig herum läuft.');
   }finally{
-    await reader.cancel();await pump;reader.releaseLock();writer.releaseLock();await port.close();
+    await port.close();
     $('ad').disabled=false;$('flash').disabled=!fw;
   }
 });
