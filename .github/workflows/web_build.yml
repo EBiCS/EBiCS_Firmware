@@ -1,37 +1,88 @@
 name: Web Build
-run-name: web-${{ inputs.id }}
 on:
-  workflow_dispatch:
-    inputs:
-      id: { required: true }
-      config_b64: { required: true }
-permissions:
-  contents: write
+  issues:
+    types: [opened]
+permissions: {}
 jobs:
   build:
+    if: startsWith(github.event.issue.title, 'webbuild:')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Tools
-        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
-      - name: Build
+        with:
+          ref: NewGeneration12FET
+          persist-credentials: false
+      # Issue-Text ist fremde Eingabe: nur geprüfte Werte in die config.h aus dem Repo übernehmen
+      - name: Werte übernehmen
         env:
-          CFG: ${{ inputs.config_b64 }}
+          BODY: ${{ github.event.issue.body }}
         run: |
-          echo "$CFG" | base64 -d > Inc/config.h
+          python3 - <<'PY'
+          import os, re
+          want = dict(l.split('=', 1) for l in os.environ['BODY'].split() if '=' in l)
+          lines = open('Inc/config.h', encoding='latin-1').read().split('\n')
+          types = re.findall(r'#define\s+(DISPLAY_TYPE_\w+)', '\n'.join(lines))
+          rx = re.compile(r'^\s*(//)?\s*#define\s+(\w+)(?:[ \t]+(.*?))?(\s*//.*)?\s*$')
+          on = False
+          for i, line in enumerate(lines):
+              on = on or 'advanced setting' in line
+              m = rx.match(line)
+              if not on or not m or m[2] not in want: continue
+              off, name, val, note = m[1], m[2], (m[3] or '').strip(), (m[4] or '').rstrip()
+              if off and val: continue
+              new = want.pop(name)
+              if val:
+                  ok = re.fullmatch(r'-?\d{1,10}(LL)?(<<\d{1,2})?|INTERNAL|EXTERNAL', new) or new in types
+                  assert ok, 'Ungueltiger Wert: ' + name
+                  lines[i] = f'#define {name} {new}{note}'
+              else:
+                  assert new in ('on', 'off'), 'Ungueltiger Schalter: ' + name
+                  lines[i] = ('' if new == 'on' else '//') + '#define ' + name + note
+          assert not want, 'Unbekannte Parameter: ' + ', '.join(want)
+          open('Inc/config.h', 'w', encoding='latin-1').write('\n'.join(lines))
+          PY
+      - name: Bauen
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
           sed -i 's/arm-none-eabi-gcc /arm-none-eabi-gcc -fcommon /' makefile Src/subdir.mk Startup/subdir.mk Drivers/STM32F1xx_HAL_Driver/Src/subdir.mk
-          mkdir -p build
-          make all
-      - name: Publish to branch webbuild
-        env:
-          ID: ${{ inputs.id }}
+          mkdir -p build && make all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw
+          path: build/EBiCS_Firmware.hex
+  publish:
+    needs: build
+    if: ${{ !cancelled() && startsWith(github.event.issue.title, 'webbuild:') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      N: ${{ github.event.issue.number }}
+      REPO: ${{ github.repository }}
+    steps:
+      - if: needs.build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: fw
+      - name: Auf Branch webbuild ablegen
+        if: needs.build.result == 'success'
         run: |
-          [[ "$ID" =~ ^[0-9]+$ ]]
-          cp build/EBiCS_Firmware.hex /tmp/fw.hex
+          git clone -q "https://x-access-token:$GH_TOKEN@github.com/$REPO" r && cd r
           git config user.name web-build
           git config user.email web-build@users.noreply.github.com
-          if git fetch origin webbuild; then git checkout -f FETCH_HEAD; else git checkout --orphan webbuild; git rm -rfq .; fi
-          mkdir -p builds && cp /tmp/fw.hex "builds/$ID.hex"
-          git add "builds/$ID.hex"
-          git commit -qm "build $ID"
-          git push origin HEAD:webbuild
+          if git checkout -q webbuild; then :; else git checkout -q --orphan webbuild; git rm -rfq .; fi
+          mkdir -p builds && cp ../EBiCS_Firmware.hex "builds/issue-$N.hex"
+          git add builds && git commit -qm "build for #$N"
+          for i in 1 2 3 4 5; do git push -q origin webbuild && exit 0; git pull -q --rebase origin webbuild; done
+          exit 1
+      - name: Issue beantworten und schließen
+        if: always()
+        run: |
+          RUN="https://github.com/$REPO/actions/runs/$GITHUB_RUN_ID"
+          MSG="Build fehlgeschlagen: $RUN"
+          [ "${{ job.status }}-${{ needs.build.result }}" = success-success ] && MSG="Fertig: https://github.com/$REPO/blob/webbuild/builds/issue-$N.hex"
+          gh issue close "$N" -R "$REPO" -c "$MSG"

@@ -1,0 +1,173 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EBiCS Web-Flasher</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1ee;--fg:#17211c;--card:#fff;--line:#c5cec8;--acc:#0b6e4f}
+@media(prefers-color-scheme:dark){:root{--bg:#121a17;--fg:#e3ebe6;--card:#1b2521;--line:#34433c;--acc:#4cc79b}}
+body{font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:52rem;margin:auto;padding:1rem}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.8rem 1rem;margin:.8rem 0}
+h2{font-size:1.15rem;margin:.2rem 0 .6rem}summary{font-weight:600;cursor:pointer}
+label{display:flex;justify-content:space-between;gap:1rem;margin:.35rem 0;flex-wrap:wrap}
+input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:.3rem .5rem}
+button{border-color:var(--acc);color:var(--acc);font-weight:600;cursor:pointer}button:disabled{opacity:.4}
+progress{width:100%;accent-color:var(--acc)}pre{white-space:pre-wrap}
+</style></head><body>
+<h1>EBiCS Web-Flasher für Lishui-Controller</h1>
+<section><h2>1. Einstellungen laden</h2>
+<label>Repository<input id="repo" value="EBiCS/EBiCS_Firmware"></label>
+<label>Branch<input id="ref" value="NewGeneration12FET"></label>
+<button id="load">config.h laden</button> <label>oder eigene config.h<input type="file" id="cfgfile" accept=".h"></label></section>
+<div id="form"></div>
+<section><h2>2. Firmware bauen</h2><button id="build" disabled>Firmware bauen</button> <button id="save" disabled>config.h speichern</button>
+<p>Es öffnet sich GitHub mit einem ausgefüllten Issue. Dort angemeldet „Create“ bzw. „Submit new issue“ klicken und hierher zurückkehren. Das Issue mit deinen Einstellungen ist öffentlich.</p></section>
+<section><h2>3. Über den Displayanschluss flashen</h2>
+<p>Akku trennen. USB-UART-Adapter an GND, RX und TX anschließen (RX/TX gekreuzt), am Displaystecker Rot und Blau brücken. Dann „Flashen“ wählen und erst danach den Akku anschließen. Diesen Tab im Vordergrund lassen.</p>
+<label>Vorhandene .hex-Datei<input type="file" id="fwfile" accept=".hex"></label>
+<label>Erase-Pause (Sekunden)<input id="wait" type="number" value="4" min="1" step="0.5"></label>
+<button id="flash" disabled>Flashen</button> <button id="stop" disabled>Abbrechen</button>
+<progress id="bar" value="0" max="1"></progress></section>
+<pre id="log" role="status"></pre>
+<script>
+const $=id=>document.getElementById(id), log=t=>$('log').textContent=t+'\n'+$('log').textContent;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let lines=null, fw=null;
+for(const k of ['repo','ref']){try{$(k).value=localStorage[k]||$(k).value}catch{}$(k).onchange=()=>{try{localStorage[k]=$(k).value}catch{}}}
+
+async function gh(path,raw){
+  const h={Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'};
+  const r=await fetch(`https://api.github.com/repos/${$('repo').value.trim()}/${path}`,{cache:'no-store',headers:h});
+  if(!r.ok){const e=new Error(`GitHub meldet ${r.status} für ${path.split('?')[0]}`);e.status=r.status;throw e}
+  return raw?r.text():r.json();
+}
+
+// Formular direkt aus der config.h erzeugen, damit es zum Branch passt
+const RE=/^(\s*)(\/\/)?\s*#define\s+(\w+)(?:[ \t]+(.*?))?(\s*\/\/.*)?$/;
+function render(text){
+  lines=text.split(/\r?\n/);const box=$('form');box.innerHTML='';
+  let on=false,group,title='Motor und Regelung';
+  const types=lines.map(l=>l.match(/#define\s+(DISPLAY_TYPE_\w+)/)?.[1]).filter(Boolean);
+  lines.forEach((l,i)=>{
+    if(l.includes('advanced setting')){on=true;return}
+    const head=l.match(/^\/\/\s*([\w -]+settings.*)$/i);if(head){title=head[1];group=null;return}
+    const m=l.match(RE);if(!on||!m||m[3]==='CONFIG_H_')return;
+    const [,, off,name,val='',note='']=m;
+    if(off&&val)return; // auskommentierte Alternativwerte
+    if(!group){group=document.createElement('details');group.open=!box.children.length;group.innerHTML='<summary></summary>';group.firstChild.textContent=title;box.append(group)}
+    const lab=document.createElement('label');lab.textContent=name;lab.title=note.replace(/^\s*\/\//,'');
+    const opts={DISPLAY_TYPE:types,SPEEDSOURCE:['INTERNAL','EXTERNAL'],REVERSE:['1','-1'],AUTODETECT:['0','1'],SPEED_PLL:['0','1']}[name];
+    const el=document.createElement(opts?'select':'input');
+    if(opts)opts.forEach(o=>el.add(new Option(o,o)));
+    if(!val){el.type='checkbox';el.checked=!off}else el.value=val;
+    el.onchange=()=>{
+      if(!val)lines[i]=(el.checked?'':'//')+'#define '+name+note;
+      else if(/^[\w<>()+\- ]+$/.test(el.value))lines[i]=`#define ${name} ${el.value}${note}`;
+      else{log('Ungültiger Wert für '+name);el.value=lines[i].match(RE)[4]}
+    };
+    lab.append(el);group.append(lab);
+  });
+  $('build').disabled=$('save').disabled=false;
+}
+const guard=f=>async e=>{try{await f(e)}catch(err){log('Fehler: '+err.message)}};
+$('load').onclick=guard(async()=>{render(await gh('contents/Inc/config.h?ref='+encodeURIComponent($('ref').value),true));log('config.h geladen.')});
+$('cfgfile').onchange=guard(async e=>render(await e.target.files[0].text()));
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')]));a.download='config.h';a.click()};
+
+$('build').onclick=guard(async()=>{
+  const title='webbuild: '+crypto.randomUUID(), pairs=[];
+  let on=false;
+  for(const l of lines){
+    on||=l.includes('advanced setting');
+    const m=l.match(RE);if(!on||!m||m[3]==='CONFIG_H_')continue;
+    const val=(m[4]||'').trim();
+    if(m[2]&&val)continue;
+    pairs.push(m[3]+'='+(val||(m[2]?'off':'on')));
+  }
+  window.open(`https://github.com/${$('repo').value.trim()}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(pairs.join('\n'))}`,'_blank');
+  $('build').disabled=true;fw=null;$('flash').disabled=true;
+  try{
+    log('Warte auf das Issue und den Build ...');
+    for(let n=0;n<20;n++){ // ohne Anmeldung erlaubt GitHub 60 Abfragen pro Stunde
+      await sleep(30000);
+      const list=await gh('issues?state=all&per_page=50');
+      const issue=list.filter(i=>i.title===title).pop(); // ältestes gewinnt
+      if(!issue||issue.state!=='closed')continue;
+      try{setFw(await gh(`contents/builds/issue-${issue.number}.hex?ref=webbuild`,true),`issue-${issue.number}.hex`)}
+      catch(e){throw e.status===404?new Error('Build fehlgeschlagen, Details: '+issue.html_url):e}
+      return;
+    }
+    throw new Error('Kein Ergebnis nach 10 Minuten. Bitte das Issue auf GitHub prüfen.');
+  }finally{$('build').disabled=false}
+});
+
+// Neuer Bootloader, Protokoll wie flash_via_uart.py
+const KEY=[0x78,0x64,0x35,0x6e,0x5d,0xe1,0x14,0x38,0x16,0xa1,0x02,0x8e,0xe3,0xd5,0x32,0x4b,0x79,0x62,0x57,0x76];
+function hexToFrames(text){
+  const mem=new Map();let base=0,top=0;
+  for(const l of text.trim().split(/\r?\n/)){
+    const b=/^:([0-9a-f]{2}){5,}$/i.test(l.trim())&&l.trim().slice(1).match(/../g).map(x=>parseInt(x,16));
+    if(!b||b.length!==b[0]+5||b.reduce((a,c)=>a+c,0)&255)throw new Error('Ungültige HEX-Datei');
+    if(b[3]===1)break;
+    if(b[3]===4)base=(b[4]<<8|b[5])*65536;
+    if(b[3]===2)base=(b[4]<<8|b[5])*16;
+    if(b[3])continue;
+    const a=base+(b[1]<<8|b[2]);
+    b.slice(4,-1).forEach((v,i)=>mem.set(a+i,v));top=Math.max(top,a+b[0]);
+  }
+  const addrs=[...mem.keys()];
+  if(!addrs.length||Math.min(...addrs)!==0x08001000||top>0x08010000)throw new Error('Die HEX-Datei muss für 0x08001000 gebaut sein und in 64 KB passen');
+  const frames=[];
+  for(let a=0x08001000,n=0;a<top;a+=16,n++){
+    const f=new Uint8Array(20),off=a-0x08000000;
+    f[0]=off>>8;f[1]=off&255;
+    for(let i=0;i<16;i++)f[3+i]=mem.get(a+i)??0xff;
+    f[19]=-(f.reduce((x,y)=>x+y,0)+16)&255; // Byte 2 ist hier noch 0
+    const salt=n&255;f[2]=salt;
+    frames.push(f.map((v,i)=>i===2?v:v^KEY[i]^salt^0x35));
+  }
+  return frames;
+}
+function setFw(text,name){
+  fw=hexToFrames(text);
+  $('flash').disabled=!navigator.serial;log(`${name} bereit: ${fw.length} Blöcke.`);
+}
+$('fwfile').onchange=guard(async e=>{fw=null;$('flash').disabled=true;const f=e.target.files[0];setFw(await f.text(),f.name.toLowerCase())});
+
+// "MPC"+8 Byte, 20×0x44, erster Block 2×, Rest am Stück, 20×0x55, "OK"
+$('flash').onclick=guard(async()=>{
+  const wait=Number($('wait').value)*1000, frames=fw;
+  if(!(wait>=1000))throw new Error('Erase-Pause muss mindestens 1 Sekunde sein');
+  const port=await navigator.serial.requestPort();
+  await port.open({baudRate:38400});
+  const reader=port.readable.getReader(), writer=port.writable.getWriter();
+  let rx='',stopped=false;
+  const pump=(async()=>{try{for(;;){const {value,done}=await reader.read();if(done)break;rx=(rx+String.fromCharCode(...value)).slice(-200)}}catch{}})();
+  $('flash').disabled=true;$('stop').disabled=false;$('stop').onclick=()=>stopped=true;$('bar').value=0;
+  const check=()=>{
+    if(stopped)throw new Error('Abgebrochen');
+    if(rx.includes('ER'))throw new Error('Controller meldet ER (Prüfsummen- oder Adressfehler)');
+    if(rx.includes('ET'))throw new Error('Controller meldet ET (Fehler beim Start-Marker)');
+  };
+  const send=async d=>{check();await writer.write(d)};
+  try{
+    log('Jetzt den Akku anschließen.');
+    let t=Date.now();
+    while(!/MPC[\s\S]{8}/.test(rx)){
+      if(stopped)throw new Error('Abgebrochen');
+      if(Date.now()-t>120000)throw new Error('Startmeldung „MPC“ nicht empfangen');
+      await sleep(2);
+    }
+    rx='';
+    await send(new Uint8Array(20).fill(0x44));await sleep(150);
+    log('Erster Block, Controller löscht den Flash ...');
+    for(let n=0;n<2;n++){await send(frames[0]);await sleep(wait)}
+    log('Übertrage Firmware ...');
+    for(let i=1;i<frames.length;i++){await send(frames[i]);$('bar').value=(i+1)/frames.length}
+    await send(new Uint8Array(20).fill(0x55));
+    t=Date.now();
+    while(!rx.includes('OK')){check();if(Date.now()-t>5000)throw new Error('Kein „OK“ vom Controller');await sleep(10)}
+    log('Firmware geflasht. Akku trennen und die Brücke wieder entfernen.');
+  }finally{
+    await reader.cancel();await pump;reader.releaseLock();writer.releaseLock();await port.close();
+    $('flash').disabled=false;$('stop').disabled=true;
+  }
+});
+if(!navigator.serial)log('Dieser Browser kann nicht flashen. Bitte Chrome oder Edge am PC verwenden.');
+</script></body></html>
