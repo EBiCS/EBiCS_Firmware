@@ -1,0 +1,37 @@
+name: Web Build
+run-name: web-${{ inputs.id }}
+on:
+  workflow_dispatch:
+    inputs:
+      id: { required: true }
+      config_b64: { required: true }
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Build
+        env:
+          CFG: ${{ inputs.config_b64 }}
+        run: |
+          echo "$CFG" | base64 -d > Inc/config.h
+          sed -i 's/arm-none-eabi-gcc /arm-none-eabi-gcc -fcommon /' makefile Src/subdir.mk Startup/subdir.mk Drivers/STM32F1xx_HAL_Driver/Src/subdir.mk
+          mkdir -p build
+          make all
+      - name: Publish to branch webbuild
+        env:
+          ID: ${{ inputs.id }}
+        run: |
+          [[ "$ID" =~ ^[0-9]+$ ]]
+          cp build/EBiCS_Firmware.hex /tmp/fw.hex
+          git config user.name web-build
+          git config user.email web-build@users.noreply.github.com
+          if git fetch origin webbuild; then git checkout -f FETCH_HEAD; else git checkout --orphan webbuild; git rm -rfq .; fi
+          mkdir -p builds && cp /tmp/fw.hex "builds/$ID.hex"
+          git add "builds/$ID.hex"
+          git commit -qm "build $ID"
+          git push origin HEAD:webbuild
