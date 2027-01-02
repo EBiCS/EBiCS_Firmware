@@ -56,7 +56,7 @@
 #include "eeprom.h"
 
 
-#if (DISPLAY_TYPE & DISPLAY_TYPE_KINGMETER)
+#if (DISPLAY_TYPE & (DISPLAY_TYPE_KINGMETER | DISPLAY_TYPE_DEBUG))
   #include "display_kingmeter.h"
 #endif
 
@@ -225,7 +225,7 @@ enum state SystemState;
 
 
 //variables for display communication
-#if (DISPLAY_TYPE & DISPLAY_TYPE_KINGMETER)
+#if (DISPLAY_TYPE & (DISPLAY_TYPE_KINGMETER | DISPLAY_TYPE_DEBUG))
 KINGMETER_t KM;
 #endif
 
@@ -277,7 +277,7 @@ void HAL_TIM_MspPostInit(TIM_HandleTypeDef *htim);
 
 /* USER CODE BEGIN PFP */
 /* Private function prototypes -----------------------------------------------*/
-#if (DISPLAY_TYPE & DISPLAY_TYPE_KINGMETER)
+#if (DISPLAY_TYPE & (DISPLAY_TYPE_KINGMETER | DISPLAY_TYPE_DEBUG))
 void kingmeter_update(void);
 #endif
 
@@ -458,7 +458,7 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
             }
 
 
-#if (DISPLAY_TYPE & DISPLAY_TYPE_KINGMETER)
+#if (DISPLAY_TYPE & (DISPLAY_TYPE_KINGMETER | DISPLAY_TYPE_DEBUG))
        KingMeter_Init (&KM);
 #endif
 
@@ -616,7 +616,7 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 	  }*/
 	  //display message processing
 	  if(ui8_UART_flag){
-#if (DISPLAY_TYPE & DISPLAY_TYPE_KINGMETER)
+#if (DISPLAY_TYPE & (DISPLAY_TYPE_KINGMETER | DISPLAY_TYPE_DEBUG))
 		  KingMeter_Service(&KM);
 #endif
 
@@ -637,6 +637,19 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 
 	  ui8_UART_flag=RESET;
 	  }
+
+#if (DISPLAY_TYPE & (DISPLAY_TYPE_KINGMETER_901U | DISPLAY_TYPE_DEBUG))
+	  // Autodetect vom Webtool: Kommando 0x54 mit Wert 0x5A, nur bei Gas zu und abgeschalteter PWM
+	  if(KM.DirectSetpoint==0x5A){
+		  if(adcData[1]<THROTTLE_OFFSET+20 && !READ_BIT(TIM1->BDTR, TIM_BDTR_MOE)){
+			  autodetect();
+			  get_standstill_position();
+			  HAL_Delay(100);
+			  if(ui8_UART_flag){KingMeter_Service(&KM); ui8_UART_flag=RESET;} // Wiederholungen verwerfen
+		  }
+		  KM.DirectSetpoint=-1;
+	  }
+#endif
 
 	  if(ui8_UART3_flag){
 		  Hubsensor_Service(&hubdata);
@@ -2013,7 +2026,7 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *UartHandle)
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *UartHandle) {
-#if (DISPLAY_TYPE & DISPLAY_TYPE_KINGMETER)
+#if (DISPLAY_TYPE & (DISPLAY_TYPE_KINGMETER | DISPLAY_TYPE_DEBUG))
        KingMeter_Init (&KM);
 #endif
 
@@ -2033,7 +2046,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *UartHandle) {
 
 
 
-#if (DISPLAY_TYPE & DISPLAY_TYPE_KINGMETER)
+#if (DISPLAY_TYPE & (DISPLAY_TYPE_KINGMETER | DISPLAY_TYPE_DEBUG))
 void kingmeter_update(void)
 {
 		/* Prepare Tx parameters */

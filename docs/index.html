@@ -17,6 +17,7 @@ progress{width:100%;accent-color:var(--acc)}pre{white-space:pre-wrap}
 <button id="load">config.h laden</button> <label>oder eigene config.h<input type="file" id="cfgfile" accept=".h"></label></section>
 <div id="form"></div>
 <section><h2>2. Firmware bauen</h2><button id="build" disabled>Firmware bauen</button> <button id="save" disabled>config.h speichern</button>
+<label>Fertigen Build laden, Issue-Nr.<span><input id="nr" type="number" min="1"> <button id="get">Laden</button></span></label>
 <p>Es öffnet sich GitHub mit einem ausgefüllten Issue. Dort angemeldet „Create“ bzw. „Submit new issue“ klicken und hierher zurückkehren. Das Issue mit deinen Einstellungen ist öffentlich.</p></section>
 <section><h2>3. Über den Displayanschluss flashen</h2>
 <p>Akku trennen. USB-UART-Adapter an GND, RX und TX anschließen (RX/TX gekreuzt), am Displaystecker Rot und Blau brücken. Dann „Flashen“ wählen und erst danach den Akku anschließen. Diesen Tab im Vordergrund lassen.</p>
@@ -24,6 +25,10 @@ progress{width:100%;accent-color:var(--acc)}pre{white-space:pre-wrap}
 <label>Erase-Pause (Sekunden)<input id="wait" type="number" value="4" min="1" step="0.5"></label>
 <button id="flash" disabled>Flashen</button> <button id="stop" disabled>Abbrechen</button>
 <progress id="bar" value="0" max="1"></progress></section>
+<section><h2>4. Autodetect (Motor dreht sich!)</h2>
+<p>Rad anheben, Gas und Bremse nicht betätigen, Brücke Rot/Blau stecken lassen. „Autodetect starten“ wählen, dann den Controller neu starten (Akku ab und wieder an).</p>
+<label>Protokoll der geflashten Firmware<select id="adbaud"><option value="9600">KingMeter 901U</option><option value="56000">DEBUG</option></select></label>
+<button id="ad">Autodetect starten</button><pre id="adout"></pre></section>
 <pre id="log" role="status"></pre>
 <script>
 const $=id=>document.getElementById(id), log=t=>$('log').textContent=t+'\n'+$('log').textContent;
@@ -87,7 +92,9 @@ $('build').onclick=guard(async()=>{
     for(let n=0;n<20;n++){ // ohne Anmeldung erlaubt GitHub 60 Abfragen pro Stunde
       await sleep(30000);
       const list=await gh('issues?state=all&per_page=50');
-      const issue=list.filter(i=>i.title===title).pop(); // ältestes gewinnt
+      const issue=list.filter(i=>i.title.trim()===title).pop(); // ältestes gewinnt
+      log(`Abfrage ${n+1}/20: `+(issue?`Issue #${issue.number} ist ${issue.state==='closed'?'fertig':'noch offen'}`:'Issue noch nicht gefunden'));
+      if(issue)$('nr').value=issue.number;
       if(!issue||issue.state!=='closed')continue;
       try{setFw(await gh(`contents/builds/issue-${issue.number}.hex?ref=webbuild`,true),`issue-${issue.number}.hex`)}
       catch(e){throw e.status===404?new Error('Build fehlgeschlagen, Details: '+issue.html_url):e}
@@ -95,6 +102,11 @@ $('build').onclick=guard(async()=>{
     }
     throw new Error('Kein Ergebnis nach 10 Minuten. Bitte das Issue auf GitHub prüfen.');
   }finally{$('build').disabled=false}
+});
+
+$('get').onclick=guard(async()=>{
+  const name=`issue-${Number($('nr').value)}.hex`;
+  setFw(await gh(`contents/builds/${name}?ref=webbuild`,true),name);
 });
 
 // Neuer Bootloader, Protokoll wie flash_via_uart.py
@@ -169,5 +181,28 @@ $('flash').onclick=guard(async()=>{
     $('flash').disabled=false;$('stop').disabled=true;
   }
 });
+// 901U-Rahmen: 3A, Quelle, Kommando, Länge, Daten, Prüfsumme (low, high), CR LF
+const AD=new Uint8Array([0x3a,0x1a,0x54,1,0x5a,0xc9,0,13,10]);
+$('ad').onclick=guard(async()=>{
+  const port=await navigator.serial.requestPort();
+  await port.open({baudRate:Number($('adbaud').value)});
+  const reader=port.readable.getReader(), writer=port.writable.getWriter(), dec=new TextDecoder();
+  let rx='';
+  const pump=(async()=>{try{for(;;){const {value,done}=await reader.read();if(done)break;rx=(rx+dec.decode(value,{stream:true})).slice(-4000);$('adout').textContent=rx.slice(-900)}}catch{}})();
+  $('ad').disabled=$('flash').disabled=true;
+  try{
+    log('Jetzt den Controller neu starten.');
+    for(let n=0;!rx.includes('angle:');n++){
+      if(n>=60)throw new Error('Keine Reaktion. Firmware, Protokoll, Gas und Verkabelung prüfen.');
+      await writer.write(AD);await sleep(1000);
+    }
+    log('Autodetect läuft ...');await sleep(10000);
+    log('Autodetect beendet. Prüfe die Ausgabe und ob das Rad richtig herum läuft.');
+  }finally{
+    await reader.cancel();await pump;reader.releaseLock();writer.releaseLock();await port.close();
+    $('ad').disabled=false;$('flash').disabled=!fw;
+  }
+});
+if(!navigator.serial)$('ad').disabled=true;
 if(!navigator.serial)log('Dieser Browser kann nicht flashen. Bitte Chrome oder Edge am PC verwenden.');
 </script></body></html>
