@@ -19,6 +19,11 @@
 #define DISPLAY_TYPE_DEBUG (1<<0)							// For ASCII-Output in Debug mode);
 #define EXTERNAL 1
 #define INTERNAL 0
+enum state {Stop, SixStep, Regen, Running, BatteryCurrentLimit, Interpolation, PLL, IdleRun, Sensorless, OpenLoop};
+enum com_mode {Hallsensor, Sensorless_openloop, Sensorless_startkick, Hallsensor_Sensorless};
+#define RIDEMODE_PAS (1<<0)
+#define RIDEMODE_BB_TORQUESENSOR (1<<1)
+#define RIDEMODE_KCLAMBER_KASSETTE_SENSOR (1<<2)
 //----------------------------------------------------------------------
 // advanced setting, don't touch, if you don't know what you are doing!
 #define TRIGGER_OFFSET_ADC 50
@@ -118,5 +123,17 @@
 //---------------------------------------------------------------------
 #define AUTODETECT 0
 
+//---------------------------------------------------------------------
+//Ride mode and sensor settings
+//#define NCTE
+#define LIMITSOURCE INTERNAL //define, which speed source is used for the speedlimits
+#define LEGALFLAG
+#define BATTERYVOLTAGE_MAX 53000
+#define R_TEMP_PULLUP 0
+#define TORQUE_OFFSET 1535
+#define TORQUE_MAX 3000
+#define SPEC_ANGLE -1550960412L //-1312351118L		//Shengyi Heckmotor aus Fischer ETH1606 per trial and error
+#define FILTER_DELAY 59652323<<4	 //1073741824L	// for angle correction of i_alfa + i_beta
+#define RIDEMODE RIDEMODE_KCLAMBER_KASSETTE_SENSOR
 
 #endif /* CONFIG_H_ */

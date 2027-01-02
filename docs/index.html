@@ -47,6 +47,7 @@ async function gh(path,raw){
 const RE=/^(\s*)(\/\/)?\s*#define\s+(\w+)(?:[ \t]+(.*?))?(\s*\/\/.*)?$/;
 function render(text){
   lines=text.split(/\r?\n/);const box=$('form');box.innerHTML='';
+  const modes=lines.map(l=>l.match(/#define\s+(RIDEMODE_\w+)/)?.[1]).filter(Boolean);
   let on=false,group,title='Motor und Regelung';
   const types=lines.map(l=>l.match(/#define\s+(DISPLAY_TYPE_\w+)/)?.[1]).filter(Boolean);
   lines.forEach((l,i)=>{
@@ -57,7 +58,7 @@ function render(text){
     if(off&&val)return; // auskommentierte Alternativwerte
     if(!group){group=document.createElement('details');group.open=!box.children.length;group.innerHTML='<summary></summary>';group.firstChild.textContent=title;box.append(group)}
     const lab=document.createElement('label');lab.textContent=name;lab.title=note.replace(/^\s*\/\//,'');
-    const opts={DISPLAY_TYPE:types,SPEEDSOURCE:['INTERNAL','EXTERNAL'],REVERSE:['1','-1'],AUTODETECT:['0','1'],SPEED_PLL:['0','1']}[name];
+    const opts={DISPLAY_TYPE:types,SPEEDSOURCE:['INTERNAL','EXTERNAL'],LIMITSOURCE:['INTERNAL','EXTERNAL'],RIDEMODE:modes,REVERSE:['1','-1'],AUTODETECT:['0','1'],SPEED_PLL:['0','1']}[name];
     const el=document.createElement(opts?'select':'input');
     if(opts)opts.forEach(o=>el.add(new Option(o,o)));
     if(!val){el.type='checkbox';el.checked=!off}else el.value=val;
