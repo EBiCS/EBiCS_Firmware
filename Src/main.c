@@ -137,6 +137,7 @@ int16_t ui32_KV = 0;
 volatile uint8_t ui8_adc_offset_done_flag=0;
 volatile uint8_t ui8_print_flag=0;
 volatile uint8_t ui8_UART_flag=0;
+volatile uint8_t ui8_UART3_flag=0;
 volatile uint8_t ui8_Push_Assist_flag=0;
 volatile uint8_t ui8_UART_TxCplt_flag=1;
 volatile uint8_t ui8_PAS_flag=0;
@@ -634,13 +635,12 @@ if(MP.com_mode==Sensorless_openloop||MP.com_mode==Sensorless_startkick)MS.Obs_fl
 	//  process_ant_page(&MS, &MP);
 #endif
 
-	  ui8_UART_flag=0;
+	  ui8_UART_flag=RESET;
 	  }
 
-	  if(ui8_UART_flag==3){
-
-		//  Hubsensor_Service(&hubdata);
-		  ui8_UART_flag=0;
+	  if(ui8_UART3_flag){
+		  Hubsensor_Service(&hubdata);
+		  ui8_UART3_flag=RESET;
 	  }
 
 
@@ -1997,13 +1997,13 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *UartHandle)
 {
-	if(UartHandle == &huart3) Hubsensor_Service(&hubdata);//ui8_UART_flag=3;
+	if(UartHandle == &huart3) ui8_UART3_flag=SET;
 
 }
 
 void UART_IdleItCallback(void)
 {
-	ui8_UART_flag=1;
+	ui8_UART_flag=SET;
 
 }
 
